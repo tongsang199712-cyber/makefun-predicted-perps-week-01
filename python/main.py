@@ -100,6 +100,8 @@ def place(state, symbol, side, qty):
 
 
 def tick(state):
+    state.setdefault("ema", {})
+    state.setdefault("samples", 0)
     prices = mids()
     for base, price in prices.items():
         slot = state["ema"].setdefault(base, {"fast": None, "slow": None})
