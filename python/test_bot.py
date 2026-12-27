@@ -77,3 +77,4 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             fn()
             print(f"ok {name}")
+# Authored for the predicted-perps-week-01 race entry.
