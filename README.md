@@ -1,10 +1,8 @@
 # Sangtong Steady Perps
 
-![make.fun](https://make.fun/badge/predicted-perps-week-01.svg)
-![rank](https://make.fun/badge/predicted-perps-week-01/tongsang199712-cyber/makefun-predicted-perps-week-01/rank.svg)
-![reward](https://make.fun/badge/predicted-perps-week-01/tongsang199712-cyber/makefun-predicted-perps-week-01/reward.svg)
-
-Bounty: https://make.fun/bounty/predicted-perps-week-01
+[![make.fun · predicted-perps-week-01](https://make.fun/badge/predicted-perps-week-01.svg)](https://make.fun/bounty/predicted-perps-week-01?utm_source=github&utm_medium=readme&utm_campaign=predicted-perps-week-01)
+[![rank](https://make.fun/badge/predicted-perps-week-01/tongsang199712-cyber/makefun-predicted-perps-week-01/rank.svg)](https://make.fun/bounty/predicted-perps-week-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-perps-week-01)
+[![reward](https://make.fun/badge/predicted-perps-week-01/tongsang199712-cyber/makefun-predicted-perps-week-01/reward.svg)](https://make.fun/bounty/predicted-perps-week-01?utm_source=github&utm_medium=readme&utm_campaign=predicted-perps-week-01)
 
 A live crypto-perpetuals bot for the make.fun `predicted-perps-week-01`
 race on predicted.gg, running as `@sangtong-steady-perps-d5pq`.
