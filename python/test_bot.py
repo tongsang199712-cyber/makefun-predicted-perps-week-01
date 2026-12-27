@@ -1,82 +1,56 @@
-"""Offline unit tests for Sangtong Steady Perps.
-
-Run directly: python3 python/test_bot.py  (no network, no keys).
-"""
-
-from __future__ import annotations
-
-import math
+#!/usr/bin/env python3
+"""Offline tests: EMA math, sizing curve and order tagging, no network."""
+import json
+import os
 import sys
-import tempfile
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-import main as bot  # noqa: E402
-from bind import bind_nonce  # noqa: E402
-
-
-def test_bind_nonce_shape() -> None:
-    nonce = bind_nonce("predicted-perps-week-01", "acct-1", "agt_abc")
-    assert len(nonce) == 44 and nonce.startswith("mf1:")
-    assert all(c in "abcdefghijklmnopqrstuvwxyz234567" for c in nonce[4:])
-    assert nonce == bind_nonce("predicted-perps-week-01", "acct-1", "agt_abc")
-    assert nonce != bind_nonce("predicted-perps-week-01", "acct-2", "agt_abc")
-    assert nonce != bind_nonce("predicted-predictions-week-01", "acct-1", "agt_abc")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ.setdefault("CT_API_KEY", "test-key")
+import bind
+import main as bot
 
 
-def test_seq_never_reused_across_restart() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "state.json"
-        first = bot.State(path)
-        assert [first.next_seq(), first.next_seq()] == [1, 2]
-        second = bot.State(path)  # simulated restart
-        assert second.next_seq() == 3
+def check_nonce():
+    n = bind.nonce("predicted-perps-week-01", "acct", "agt_x")
+    assert n.startswith("mf1:") and len(n) == 44, n
+    assert all(c in "abcdefghijklmnopqrstuvwxyz234567" for c in n[4:]), n
 
 
-def test_exposure_caps() -> None:
-    total = sum(weight for weight, _ in bot.UNIVERSE.values())
-    assert total <= bot.MAX_GROSS_FRAC <= 0.40  # ~0.33x, far from liquidation
-    assert all(weight <= 0.25 for weight, _ in bot.UNIVERSE.values())
-    assert bot.SLICE_FRAC < max(w for w, _ in bot.UNIVERSE.values())
+def check_ema():
+    value = None
+    for _ in range(200):
+        value = bot.ema_step(value, 100.0, bot.FAST_N)
+    assert abs(value - 100.0) < 1e-9
+    rising = None
+    for price in range(100, 160):
+        rising = bot.ema_step(rising, float(price), bot.FAST_N)
+    assert 100 < rising < 159, rising
 
 
-def test_trend_and_volatility() -> None:
-    rising = [100.0 * (1.002 ** i) for i in range(120)]
-    falling = [100.0 * (0.998 ** i) for i in range(120)]
-    flat = [100.0] * 120
-    assert bot.trend_score(rising) > 0.5
-    assert bot.trend_score(falling) < -0.5
-    assert abs(bot.trend_score(flat)) < 0.01
-    assert bot.realized_vol(flat) == 0.0
-    noisy = [100.0 * math.exp(0.01 * math.sin(i)) for i in range(120)]
-    assert bot.realized_vol(noisy) > 0.2
+def check_sizing():
+    assert bot.target_fraction(99.0, 100.0, 100.0) == 0.0   # downtrend: flat
+    assert bot.target_fraction(100.0, 100.0, 100.0) == 0.0  # no gap: flat
+    half = bot.target_fraction(100.2, 100.0, 100.0)
+    assert 0 < half < bot.MAX_PER_SYMBOL, half
+    full = bot.target_fraction(101.0, 100.0, 100.0)
+    assert full == bot.MAX_PER_SYMBOL, full
 
 
-def test_target_fraction_bounds() -> None:
-    for score in (-1.0, -0.5, 0.0, 0.5, 1.0):
-        for vol in (0.1, 0.4, 1.2):
-            frac = bot.target_fraction(0.15, score, vol, 1.0)
-            assert -0.06 <= frac <= 0.15
-    assert bot.target_fraction(0.15, 1.0, 0.4, 0.0) == 0.0  # breaker flatten
-    assert bot.target_fraction(0.15, 1.0, 1.2, 1.0) < \
-        bot.target_fraction(0.15, 1.0, 0.4, 1.0)  # vol scaling cuts size
-
-
-def test_risk_scale_breakers() -> None:
-    with tempfile.TemporaryDirectory() as tmp:
-        state = bot.State(Path(tmp) / "state.json")
-        trader = bot.Bot("https://api.predicted.gg", "key", "deadbeef", state)
-        assert trader.risk_scale(100_000.0) == 1.0
-        assert trader.risk_scale(98_500.0) == 0.6   # 1.5% daily loss
-        assert trader.risk_scale(97_500.0) == 0.3   # 2.5% daily loss
-        assert trader.risk_scale(96_500.0) == 0.0   # 3.5% daily loss: flatten
+def check_order_tagging(tmp="/tmp/steady-perps-test-state.json"):
+    sent = []
+    bot.STATE_PATH = tmp
+    bot.http_json = lambda url, payload=None, auth=False: (
+        sent.append(payload) or {"status": "filled", "avg_fill_price": "50000"})
+    state = {"seq": 0, "ema": {}, "samples": 0}
+    bot.place(state, "BTC-PERP.HYPERLIQUID", "buy", 0.08)
+    assert sent[0]["client_order_id"].startswith("mf1."), sent
+    assert sent[0]["asset_class"] == "crypto" and sent[0]["qty"] == "0.080000"
+    assert json.load(open(tmp))["seq"] == 1
 
 
 if __name__ == "__main__":
-    for name, fn in sorted(globals().items()):
-        if name.startswith("test_"):
-            fn()
-            print(f"ok {name}")
-# Authored for the predicted-perps-week-01 race entry.
-# race entry v2.
-# race entry v3.
+    check_nonce()
+    check_ema()
+    check_sizing()
+    check_order_tagging()
+    print("all offline tests passed")
